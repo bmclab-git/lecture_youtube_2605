@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -c \"import sys; sys.path.insert\\(0, '/home/potolog/.local/lib/python3.14/site-packages'\\); import jinja2; print\\(jinja2.__version__, jinja2.__file__\\)\")",
+      "Bash(~/.local/bin/pip install *)",
+      "Bash(python3 *)",
+      "Bash(python3 -m uvicorn main:app --host 0.0.0.0 --port 8000)",
+      "Bash(echo \"PID=$!\")",
+      "Read(//tmp/**)",
+      "Bash(curl -s -o /dev/null -w \"GET /  → HTTP %{http_code}\\\\n\" http://localhost:8000/)",
+      "Bash(curl -s -X POST http://localhost:8000/api/analyze -H 'Content-Type: application/json' -d '{\"youtube_url\": \"https://www.naver.com\"}')",
+      "Bash(curl -s -X POST http://localhost:8000/api/analyze -H 'Content-Type: application/json' -d '{\"youtube_url\": \"https://www.youtube.com/watch?v=dQw4w9WgXcQ\"}')",
+      "Bash(kill 22706)",
+      "Bash(curl -s -o /dev/null -w \"GET /           → HTTP %{http_code}\\\\n\" http://localhost:8000/)",
+      "Bash(curl -s -X POST http://localhost:8000/api/analyze -H 'Content-Type: application/json' -d '{\"youtube_url\": \"https://naver.com\"}' -w '\\\\nHTTP %{http_code}\\\\n')",
+      "Bash(curl -s -X POST http://localhost:8000/api/analyze -H 'Content-Type: application/json' -d '{\"youtube_url\": \"https://youtu.be/dQw4w9WgXcQ\"}' -w '\\\\nHTTP %{http_code}\\\\n')",
+      "Bash(curl -s http://localhost:8000/)",
+      "Bash(kill 22896)",
+      "Bash(curl -s -o /dev/null -w \"GET /               → HTTP %{http_code}\\\\n\" http://localhost:8000/)",
+      "Bash(curl -s -o /dev/null -w 'POST /api/analyze   → HTTP %{http_code}\\\\n' -X POST http://localhost:8000/api/analyze -H 'Content-Type: application/json' -d '{\"youtube_url\":\"https://www.youtube.com/watch?v=dQw4w9WgXcQ\"}')",
+      "Bash(curl -s -o /dev/null -w 'GET  /api/trending  → HTTP %{http_code}\\\\n' http://localhost:8000/api/trending?region=KR)",
+      "Bash(curl -s \"http://localhost:8000/api/trending?region=KR\")"
+    ]
+  }
+}

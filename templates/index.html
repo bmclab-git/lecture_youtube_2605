@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>유튜브 댓글 트렌드 분석기</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    body { background: #0b1120; }
+    .gradient-text {
+      background: linear-gradient(135deg, #f43f5e 0%, #a855f7 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .btn-primary { background: linear-gradient(135deg, #f43f5e, #a855f7); transition: opacity .2s, transform .15s; }
+    .btn-primary:hover:not(:disabled) { opacity: .9; transform: translateY(-1px); }
+    .btn-primary:disabled { opacity: .45; cursor: not-allowed; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner { animation: spin .9s linear infinite; }
+    @keyframes fadeUp { from { opacity:0; transform:translateY(18px); } to { opacity:1; transform:translateY(0); } }
+    .fade-up { animation: fadeUp .45s ease both; }
+    .card { background: rgba(15,23,42,.75); border: 1px solid rgba(100,116,139,.2); backdrop-filter: blur(8px); }
+    .card-hover { transition: border-color .2s; }
+    .card-hover:hover { border-color: rgba(100,116,139,.45); }
+    .rank-1 { background: linear-gradient(135deg,#fbbf24,#f59e0b); color:#1c1400; }
+    .rank-2 { background: linear-gradient(135deg,#94a3b8,#64748b); color:#0f172a; }
+    .rank-3 { background: linear-gradient(135deg,#cd7c2f,#a16207); color:#1c0e00; }
+    .kw-tag { transition: transform .15s; }
+    .kw-tag:hover { transform: translateY(-2px); }
+  </style>
+</head>
+<body class="min-h-screen text-slate-100 font-sans">
+
+<!-- ── Header ──────────────────────────────────────────────────────────────── -->
+<header class="sticky top-0 z-20 border-b border-slate-700/40 bg-slate-900/60 backdrop-blur">
+  <div class="max-w-5xl mx-auto px-5 h-14 flex items-center gap-3">
+    <svg class="w-7 h-7 text-red-500 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2C0 8.1 0 12 0 12s0 3.9.5 5.8a3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1C24 15.9 24 12 24 12s0-3.9-.5-5.8zM9.5 15.6V8.4l6.3 3.6-6.3 3.6z"/>
+    </svg>
+    <span class="font-bold text-white text-lg">유튜브 댓글 <span class="gradient-text">트렌드 분석기</span></span>
+  </div>
+</header>
+
+<main class="max-w-5xl mx-auto px-5 py-10">
+
+  <!-- ── Mode Tabs ──────────────────────────────────────────────────────────── -->
+  <div class="flex justify-center mb-10">
+    <div class="inline-flex bg-slate-800/60 border border-slate-700/40 rounded-xl p-1 gap-1">
+      <button id="tabSingle" onclick="setMode('single')"
+        class="py-2 px-6 rounded-lg text-sm font-semibold transition-all bg-slate-700/60 text-white">
+        단일 영상 분석
+      </button>
+      <button id="tabTrending" onclick="setMode('trending')"
+        class="py-2 px-6 rounded-lg text-sm font-semibold transition-all text-slate-400 hover:text-slate-200">
+        인기 동영상 트렌드
+      </button>
+    </div>
+  </div>
+
+  <!-- ── SINGLE: Input ──────────────────────────────────────────────────────── -->
+  <section id="singleInput" class="text-center mb-12">
+    <h1 class="text-4xl font-extrabold text-white mb-3">댓글 트렌드를 한눈에</h1>
+    <p class="text-slate-400 mb-8">유튜브 URL을 입력하면 댓글의 키워드와 감성을 즉시 분석합니다</p>
+    <div class="max-w-2xl mx-auto space-y-3">
+      <div class="flex gap-2 card rounded-2xl p-2 shadow-2xl">
+        <div class="flex items-center pl-2 text-slate-500">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/>
+          </svg>
+        </div>
+        <input id="urlInput" type="text" placeholder="https://www.youtube.com/watch?v=..."
+          class="flex-1 bg-transparent text-white placeholder-slate-600 outline-none text-sm py-2 min-w-0"/>
+        <button id="analyzeBtn" onclick="startSingle()"
+          class="btn-primary text-white font-semibold px-6 py-2.5 rounded-xl text-sm whitespace-nowrap shadow-lg">
+          분석하기
+        </button>
+      </div>
+      <div id="singleError" class="hidden items-start gap-2 bg-red-950/60 border border-red-700/40 text-red-300 rounded-xl px-4 py-3 text-sm text-left">
+        <svg class="w-5 h-5 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <span id="singleErrorText"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── TRENDING: Input ────────────────────────────────────────────────────── -->
+  <section id="trendingInput" class="hidden text-center mb-12">
+    <h1 class="text-4xl font-extrabold text-white mb-3">실시간 인기 동영상 트렌드</h1>
+    <p class="text-slate-400 mb-6">YouTube 인기 동영상 20개의 댓글을 자동 수집·분석합니다 <span class="text-slate-600">(약 20~30초 소요)</span></p>
+    <!-- Region selector -->
+    <div class="flex justify-center mb-6">
+      <div class="inline-flex bg-slate-800/60 border border-slate-700/40 rounded-xl p-1 gap-1" id="regionBtns">
+        <button onclick="setRegion('KR')" data-r="KR" class="region-btn py-2 px-5 rounded-lg text-sm font-medium transition-all bg-slate-700/60 text-white">🇰🇷 한국</button>
+        <button onclick="setRegion('US')" data-r="US" class="region-btn py-2 px-5 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200">🇺🇸 미국</button>
+        <button onclick="setRegion('JP')" data-r="JP" class="region-btn py-2 px-5 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200">🇯🇵 일본</button>
+      </div>
+    </div>
+    <button id="trendingBtn" onclick="startTrending()"
+      class="btn-primary text-white font-semibold px-10 py-3 rounded-xl text-sm shadow-lg">
+      트렌드 분석 시작
+    </button>
+    <div id="trendingError" class="hidden items-start gap-2 bg-red-950/60 border border-red-700/40 text-red-300 rounded-xl px-4 py-3 text-sm text-left max-w-lg mx-auto mt-4">
+      <svg class="w-5 h-5 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+      </svg>
+      <span id="trendingErrorText"></span>
+    </div>
+  </section>
+
+  <!-- ── Shared Loading ─────────────────────────────────────────────────────── -->
+  <div id="loading" class="hidden text-center py-20">
+    <div class="inline-flex flex-col items-center gap-5">
+      <div class="relative w-16 h-16">
+        <div class="absolute inset-0 rounded-full border-4 border-slate-700"></div>
+        <div class="absolute inset-0 rounded-full border-4 border-transparent border-t-purple-500 spinner"></div>
+      </div>
+      <div>
+        <p id="loadingMsg" class="text-slate-300 text-sm font-medium">분석 중입니다…</p>
+        <p id="loadingHint" class="text-slate-600 text-xs mt-1"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════
+       SINGLE VIDEO RESULTS
+  ═══════════════════════════════════════════════════════════════════════════ -->
+  <section id="singleResults" class="hidden space-y-5">
+    <!-- Video info bar -->
+    <div class="card rounded-2xl p-4 flex items-center gap-4 fade-up">
+      <img id="sThumb" src="" alt="" class="w-28 h-16 object-cover rounded-xl flex-shrink-0 bg-slate-800"/>
+      <div class="min-w-0 flex-1">
+        <p class="text-xs text-slate-500 mb-0.5">분석된 영상</p>
+        <p id="sTitle" class="text-white font-semibold text-sm line-clamp-2 leading-snug"></p>
+        <p id="sChannel" class="text-slate-500 text-xs mt-0.5"></p>
+      </div>
+      <div class="text-right flex-shrink-0 pr-1">
+        <p class="text-xs text-slate-500 mb-0.5">분석 댓글 수</p>
+        <p id="sTotal" class="text-3xl font-black text-purple-400"></p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <!-- Sentiment donut -->
+      <div class="card rounded-2xl p-6 fade-up" style="animation-delay:.08s">
+        <h2 class="text-white font-semibold mb-0.5 flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-purple-500 inline-block"></span>감성 분석
+        </h2>
+        <p class="text-slate-500 text-xs mb-5">긍정 / 부정 / 중립 비율</p>
+        <div class="relative mx-auto" style="max-width:210px;height:210px">
+          <canvas id="sDonutCanvas"></canvas>
+          <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+            <span id="sCentreVal" class="text-3xl font-black text-white"></span>
+            <span id="sCentreLabel" class="text-xs text-slate-400"></span>
+          </div>
+        </div>
+        <div id="sDonutLegend" class="mt-5 grid grid-cols-3 gap-2 text-center"></div>
+      </div>
+
+      <!-- Keywords -->
+      <div class="card rounded-2xl p-6 fade-up" style="animation-delay:.16s">
+        <h2 class="text-white font-semibold mb-0.5 flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-rose-500 inline-block"></span>핵심 키워드 TOP 10
+        </h2>
+        <p class="text-slate-500 text-xs mb-5">가장 많이 등장한 단어</p>
+        <div id="sKeywords" class="space-y-2"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════
+       TRENDING RESULTS
+  ═══════════════════════════════════════════════════════════════════════════ -->
+  <section id="trendingResults" class="hidden space-y-6">
+
+    <!-- Section header -->
+    <div class="flex items-center justify-between fade-up">
+      <div>
+        <h2 class="text-xl font-bold text-white" id="trendingHeading">인기 동영상 트렌드 분석</h2>
+        <p id="trendingSubtitle" class="text-slate-500 text-sm mt-0.5"></p>
+      </div>
+      <button onclick="startTrending()"
+        class="text-xs text-slate-400 hover:text-white border border-slate-700 hover:border-slate-500 px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+        </svg>
+        새로고침
+      </button>
+    </div>
+
+    <!-- Stats cards -->
+    <div id="trendingStats" class="grid grid-cols-2 lg:grid-cols-4 gap-4 fade-up" style="animation-delay:.06s"></div>
+
+    <!-- Charts row -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+
+      <!-- Avg sentiment donut -->
+      <div class="card rounded-2xl p-6 fade-up" style="animation-delay:.12s">
+        <h3 class="text-white font-semibold mb-0.5 flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-purple-500 inline-block"></span>평균 감성 분포
+        </h3>
+        <p class="text-slate-500 text-xs mb-5">분석 영상 전체 평균</p>
+        <div class="relative mx-auto" style="max-width:200px;height:200px">
+          <canvas id="tDonutCanvas"></canvas>
+          <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+            <span id="tCentreVal" class="text-3xl font-black text-white"></span>
+            <span id="tCentreLabel" class="text-xs text-slate-400"></span>
+          </div>
+        </div>
+        <div id="tDonutLegend" class="mt-5 grid grid-cols-3 gap-2 text-center"></div>
+      </div>
+
+      <!-- Top keywords bar chart -->
+      <div class="card rounded-2xl p-6 fade-up" style="animation-delay:.18s">
+        <h3 class="text-white font-semibold mb-0.5 flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-rose-500 inline-block"></span>통합 키워드 TOP 10
+        </h3>
+        <p class="text-slate-500 text-xs mb-5">전체 영상 댓글 키워드 합산</p>
+        <div style="height:280px">
+          <canvas id="tBarCanvas"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Per-video ranked list -->
+    <div class="fade-up" style="animation-delay:.24s">
+      <h3 class="text-white font-semibold mb-3 flex items-center gap-2">
+        <svg class="w-4 h-4 text-yellow-400" fill="currentColor" viewBox="0 0 24 24">
+          <path d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/>
+        </svg>
+        긍정 반응 순위
+      </h3>
+      <div id="videoList" class="space-y-2"></div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="text-center text-slate-700 text-xs py-8">Powered by YouTube Data API v3 &amp; FastAPI</footer>
+
+<script>
+// ── State ────────────────────────────────────────────────────────────────────
+let mode = 'single';
+let selectedRegion = 'KR';
+const charts = {};
+const SENTIMENT_COLORS = { positive: '#22c55e', negative: '#f43f5e', neutral: '#64748b' };
+const SENTIMENT_LABELS = { positive: '긍정', negative: '부정', neutral: '중립' };
+const SENTIMENT_EMOJI  = { positive: '😊', negative: '😞', neutral: '😐' };
+const BAR_PALETTE = ['#f43f5e','#fb923c','#facc15','#4ade80','#34d399','#22d3ee','#60a5fa','#a78bfa','#f472b6','#94a3b8'];
+
+// ── Mode switching ────────────────────────────────────────────────────────────
+function setMode(m) {
+  mode = m;
+  document.getElementById('singleInput').classList.toggle('hidden', m !== 'single');
+  document.getElementById('trendingInput').classList.toggle('hidden', m !== 'trending');
+  document.getElementById('singleResults').classList.add('hidden');
+  document.getElementById('trendingResults').classList.add('hidden');
+  document.getElementById('loading').classList.add('hidden');
+  hideAllErrors();
+
+  const tabS = document.getElementById('tabSingle');
+  const tabT = document.getElementById('tabTrending');
+  if (m === 'single') {
+    tabS.className = 'py-2 px-6 rounded-lg text-sm font-semibold transition-all bg-slate-700/60 text-white';
+    tabT.className = 'py-2 px-6 rounded-lg text-sm font-semibold transition-all text-slate-400 hover:text-slate-200';
+  } else {
+    tabT.className = 'py-2 px-6 rounded-lg text-sm font-semibold transition-all bg-slate-700/60 text-white';
+    tabS.className = 'py-2 px-6 rounded-lg text-sm font-semibold transition-all text-slate-400 hover:text-slate-200';
+  }
+}
+
+function setRegion(r) {
+  selectedRegion = r;
+  document.querySelectorAll('.region-btn').forEach(btn => {
+    const active = btn.dataset.r === r;
+    btn.className = 'region-btn py-2 px-5 rounded-lg text-sm font-medium transition-all ' +
+      (active ? 'bg-slate-700/60 text-white' : 'text-slate-400 hover:text-slate-200');
+  });
+}
+
+// ── Single video ──────────────────────────────────────────────────────────────
+async function startSingle() {
+  const url = document.getElementById('urlInput').value.trim();
+  if (!url) { showError('single', '유튜브 URL을 입력해주세요.'); return; }
+  hideAllErrors();
+  setLoading(true, '댓글을 수집하고 분석 중입니다…');
+  document.getElementById('singleResults').classList.add('hidden');
+
+  try {
+    const res = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ youtube_url: url }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '오류 발생');
+    renderSingleResults(data);
+  } catch(e) {
+    showError('single', e.message);
+  } finally {
+    setLoading(false);
+  }
+}
+
+function renderSingleResults(data) {
+  document.getElementById('sThumb').src       = data.video_info.thumbnail;
+  document.getElementById('sTitle').textContent   = data.video_info.title;
+  document.getElementById('sChannel').textContent = data.video_info.channel;
+  document.getElementById('sTotal').textContent   = data.total_comments;
+  renderDonut('sDonutCanvas', 'sCentreVal', 'sCentreLabel', 'sDonutLegend', data.sentiment);
+  renderSingleKeywords(data.keywords);
+  const sec = document.getElementById('singleResults');
+  sec.classList.remove('hidden');
+  sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderSingleKeywords(keywords) {
+  const max = keywords[0]?.count || 1;
+  document.getElementById('sKeywords').innerHTML = keywords.map((kw, i) => {
+    const pct = Math.round(kw.count / max * 100);
+    const rankBadge = i < 3
+      ? `<span class="text-xs font-black px-2 py-0.5 rounded-full rank-${i+1}">${i+1}</span>`
+      : `<span class="text-xs text-slate-600 w-6 text-center font-bold">${i+1}</span>`;
+    return `
+      <div class="kw-tag flex items-center gap-3 bg-slate-800/50 hover:bg-slate-800 rounded-xl px-3 py-2.5">
+        ${rankBadge}
+        <span class="text-white text-sm font-semibold flex-1">${kw.word}</span>
+        <div class="flex items-center gap-2 flex-shrink-0" style="width:110px">
+          <div class="flex-1 h-1.5 bg-slate-700 rounded-full overflow-hidden">
+            <div class="h-full rounded-full" style="width:${pct}%;background:${BAR_PALETTE[i]}"></div>
+          </div>
+          <span class="text-slate-400 text-xs w-5 text-right">${kw.count}</span>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+// ── Trending ──────────────────────────────────────────────────────────────────
+async function startTrending() {
+  hideAllErrors();
+  setLoading(true, `YouTube ${selectedRegion} 인기 동영상 20개를 분석 중입니다…`, '약 20~30초 소요');
+  document.getElementById('trendingResults').classList.add('hidden');
+
+  try {
+    const res = await fetch(`/api/trending?region=${selectedRegion}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '오류 발생');
+    renderTrendingResults(data);
+  } catch(e) {
+    showError('trending', e.message);
+  } finally {
+    setLoading(false);
+  }
+}
+
+function renderTrendingResults(data) {
+  const { summary, videos, region } = data;
+  const REGION_LABEL = { KR:'한국', US:'미국', JP:'일본' };
+
+  document.getElementById('trendingHeading').textContent =
+    `${REGION_LABEL[region] || region} 인기 동영상 트렌드`;
+  document.getElementById('trendingSubtitle').textContent =
+    `YouTube ${region} 실시간 인기 동영상 ${summary.total}개 · 분석 성공 ${summary.analyzed}개`;
+
+  renderTrendingStats(summary);
+  renderDonut('tDonutCanvas', 'tCentreVal', 'tCentreLabel', 'tDonutLegend', summary.avg_sentiment);
+  renderKeywordBar(summary.top_keywords);
+  renderVideoList(videos);
+
+  const sec = document.getElementById('trendingResults');
+  sec.classList.remove('hidden');
+  sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderTrendingStats(summary) {
+  const items = [
+    { label: '분석 성공',   value: `${summary.analyzed} / ${summary.total}`, sub: '개', color: 'text-purple-400' },
+    { label: '평균 긍정',   value: summary.avg_sentiment.positive, sub: '%', color: 'text-green-400' },
+    { label: '평균 부정',   value: summary.avg_sentiment.negative, sub: '%', color: 'text-red-400' },
+    { label: '댓글 차단',   value: summary.skipped, sub: '개', color: 'text-slate-500' },
+  ];
+  document.getElementById('trendingStats').innerHTML = items.map(s => `
+    <div class="card rounded-xl p-4 text-center">
+      <p class="text-xs text-slate-500 mb-1.5">${s.label}</p>
+      <p class="text-2xl font-black ${s.color}">${s.value}<span class="text-lg">${s.sub}</span></p>
+    </div>`).join('');
+}
+
+function renderKeywordBar(keywords) {
+  if (charts.tBar) charts.tBar.destroy();
+  const ctx = document.getElementById('tBarCanvas').getContext('2d');
+  charts.tBar = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: keywords.map(k => k.word),
+      datasets: [{
+        data: keywords.map(k => k.count),
+        backgroundColor: BAR_PALETTE,
+        borderRadius: 5,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => ` 총 ${c.raw}회 언급` } }
+      },
+      scales: {
+        x: {
+          grid: { color: 'rgba(100,116,139,.15)' },
+          ticks: { color: '#64748b', font: { size: 11 } }
+        },
+        y: {
+          grid: { display: false },
+          ticks: { color: '#e2e8f0', font: { size: 12, weight: '600' } }
+        }
+      }
+    }
+  });
+}
+
+function renderVideoList(videos) {
+  const sorted = [
+    ...videos.filter(v => v.status === 'ok').sort((a,b) => b.sentiment.positive - a.sentiment.positive),
+    ...videos.filter(v => v.status !== 'ok'),
+  ];
+
+  let rank = 0;
+  document.getElementById('videoList').innerHTML = sorted.map(v => {
+    if (v.status === 'ok') rank++;
+
+    if (v.status !== 'ok') {
+      return `
+        <div class="card rounded-xl px-4 py-3 flex items-center gap-3 opacity-40">
+          <div class="w-7 h-7 rounded-full bg-slate-800 flex items-center justify-center text-xs text-slate-600 flex-shrink-0 font-bold">–</div>
+          <img src="${v.thumbnail}" class="w-16 h-10 rounded-lg object-cover flex-shrink-0 grayscale">
+          <div class="flex-1 min-w-0">
+            <p class="text-slate-400 text-sm truncate">${v.title}</p>
+            <p class="text-slate-600 text-xs">${v.channel}</p>
+          </div>
+          <span class="text-xs border border-slate-700 text-slate-600 px-3 py-1 rounded-full flex-shrink-0">댓글 비활성화</span>
+        </div>`;
+    }
+
+    const s = v.sentiment;
+    const rankCls = rank <= 3 ? `rank-${rank}` : 'bg-slate-800 text-slate-400';
+    const kw = v.keywords.slice(0, 3)
+      .map(k => `<span class="text-xs bg-slate-700/60 border border-slate-600/30 px-2 py-0.5 rounded-full text-slate-300">${k.word}</span>`)
+      .join('');
+    const ytUrl = `https://www.youtube.com/watch?v=${v.id}`;
+
+    return `
+      <div class="card card-hover rounded-xl p-4 flex gap-3 items-center">
+        <div class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-black flex-shrink-0 ${rankCls}">${rank}</div>
+        <a href="${ytUrl}" target="_blank" rel="noopener" class="flex-shrink-0">
+          <img src="${v.thumbnail}" class="w-20 h-12 rounded-lg object-cover hover:opacity-80 transition-opacity">
+        </a>
+        <div class="flex-1 min-w-0">
+          <a href="${ytUrl}" target="_blank" rel="noopener"
+            class="text-white text-sm font-semibold line-clamp-1 hover:text-purple-300 transition-colors">${v.title}</a>
+          <p class="text-slate-500 text-xs mt-0.5">${v.channel}</p>
+          <div class="mt-2 max-w-xs">
+            <div class="flex h-1.5 rounded-full overflow-hidden">
+              <div class="bg-green-500" style="width:${s.positive}%"></div>
+              <div class="bg-red-500"   style="width:${s.negative}%"></div>
+              <div class="bg-slate-600" style="width:${s.neutral}%"></div>
+            </div>
+            <div class="flex gap-3 mt-1">
+              <span class="text-green-400 text-xs">긍 ${s.positive}%</span>
+              <span class="text-red-400   text-xs">부 ${s.negative}%</span>
+              <span class="text-slate-500 text-xs">중 ${s.neutral}%</span>
+            </div>
+          </div>
+        </div>
+        <div class="flex flex-col gap-1 items-end flex-shrink-0 hidden sm:flex">${kw}</div>
+      </div>`;
+  }).join('');
+}
+
+// ── Shared donut renderer ─────────────────────────────────────────────────────
+function renderDonut(canvasId, valId, labelId, legendId, sentiment) {
+  if (charts[canvasId]) charts[canvasId].destroy();
+  const dominant = Object.entries(sentiment).reduce((a, b) => b[1] > a[1] ? b : a);
+  document.getElementById(valId).textContent   = dominant[1] + '%';
+  document.getElementById(labelId).textContent = SENTIMENT_LABELS[dominant[0]];
+
+  const ctx = document.getElementById(canvasId).getContext('2d');
+  charts[canvasId] = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: ['긍정','부정','중립'],
+      datasets: [{
+        data: [sentiment.positive, sentiment.negative, sentiment.neutral],
+        backgroundColor: [SENTIMENT_COLORS.positive, SENTIMENT_COLORS.negative, SENTIMENT_COLORS.neutral],
+        borderColor: 'transparent',
+        borderWidth: 0,
+        hoverOffset: 10,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '68%',
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => ` ${c.label}: ${c.raw}%` } }
+      },
+      animation: { animateRotate: true, duration: 700 }
+    }
+  });
+
+  document.getElementById(legendId).innerHTML = ['positive','negative','neutral'].map(key => `
+    <div class="flex flex-col items-center gap-1 bg-slate-800/60 rounded-xl py-2">
+      <span class="text-lg">${SENTIMENT_EMOJI[key]}</span>
+      <span class="text-xl font-black" style="color:${SENTIMENT_COLORS[key]}">${sentiment[key]}%</span>
+      <span class="text-slate-500 text-xs">${SENTIMENT_LABELS[key]}</span>
+    </div>`).join('');
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function setLoading(on, msg = '분석 중입니다…', hint = '') {
+  document.getElementById('loading').classList.toggle('hidden', !on);
+  document.getElementById('loadingMsg').textContent  = msg;
+  document.getElementById('loadingHint').textContent = hint;
+  document.getElementById('analyzeBtn').disabled  = on;
+  document.getElementById('trendingBtn').disabled = on;
+}
+
+function showError(which, msg) {
+  const el   = document.getElementById(which + 'Error');
+  const text = document.getElementById(which + 'ErrorText');
+  text.textContent = msg;
+  el.classList.remove('hidden');
+  el.classList.add('flex');
+}
+
+function hideAllErrors() {
+  ['single','trending'].forEach(w => {
+    const el = document.getElementById(w + 'Error');
+    el.classList.add('hidden');
+    el.classList.remove('flex');
+  });
+}
+
+document.getElementById('urlInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') startSingle();
+});
+</script>
+</body>
+</html>
